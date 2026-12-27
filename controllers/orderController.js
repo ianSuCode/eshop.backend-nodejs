@@ -68,25 +68,36 @@ const getAllOrders = async (req, res) => {
 
 const createOrders = async (req, res) => {
   const productIds = req.body
-  const carts = await CartItem.find({ productId: { $in: productIds } })
-    .lean()
-    .exec()
+  if (!Array.isArray(productIds) || productIds.length === 0) {
+    return res.status(400).json({ message: 'A list of product ids is required' })
+  }
+  // Only the current user's cart items (previously this also took other users' items)
+  const cartFilter = { userId: req.UserInfo.id, productId: { $in: productIds } }
+  const carts = await CartItem.find(cartFilter).lean().exec()
+  if (carts.length === 0) {
+    return res.status(400).json({ message: 'No matching items in the cart' })
+  }
 
   const newOrders = carts.map((cart) => {
     const { productId, count } = cart
     return { productId, count, userId: req.UserInfo.id, state: 'new' }
   })
   await Order.insertMany(newOrders)
-  await CartItem.deleteMany({ productId: { $in: productIds } })
+  await CartItem.deleteMany(cartFilter)
   res.status(201).json({ status: 'success' })
 }
+
+const ORDER_STATES = ['new', 'processing', 'shipping', 'done', 'cancel']
 
 const changeOrderState = async (req, res) => {
   try {
     const { id, state } = req.body
+    if (!ORDER_STATES.includes(state)) {
+      return res.status(400).json({ message: `state must be one of: ${ORDER_STATES.join(', ')}` })
+    }
     const filter = { _id: id }
     const update = { $set: { state: state } }
-    const options = { new: true }
+    const options = { returnDocument: 'after' }
     const updatedOrder = await Order.findOneAndUpdate(
       filter,
       update,
@@ -99,7 +110,7 @@ const changeOrderState = async (req, res) => {
       res.status(404).json({ message: 'document not found.' })
     }
   } catch (error) {
-    res.status(500).json({ message: error })
+    res.status(500).json({ message: error.message })
   }
 }
 

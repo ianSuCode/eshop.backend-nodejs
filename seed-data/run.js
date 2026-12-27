@@ -13,8 +13,15 @@ let productData = require('./productData.json')
 
 connectDB(() => console.log('Start seeding data'))
 
+// --if-empty: only seed a new database (used by compose.yaml so restarts keep your data)
+const ifEmpty = process.argv.includes('--if-empty')
+
 const importData = async () => {
   try {
+    if (ifEmpty && (await Product.estimatedDocumentCount()) > 0) {
+      console.log('Database already has data, skipping seed')
+      process.exit()
+    }
     await CartItem.deleteMany({})
     await Order.deleteMany({})
 

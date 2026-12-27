@@ -1,5 +1,4 @@
 require('dotenv').config()
-require('express-async-errors') // catch errors without using try/catch blocks
 const express = require('express')
 const app = express()
 const errorHandler = require('./middleware/errorHandler')
@@ -7,8 +6,6 @@ const cookieParser = require('cookie-parser')
 const cors = require('cors')
 const connectDB = require('./config/connectDB')
 const PORT = process.env.PORT || 3500
-
-console.log(process.env.NODE_ENV)
 
 app.use(cors())
 
@@ -28,11 +25,19 @@ app.use('/api/cart', require('./routes/cartRoute'))
 app.use('/api/order', require('./routes/orderRoute'))
 app.use('/api/admin', require('./routes/adminRoute'))
 
-app.all('*', (req, res) => res.status(404).json({ message: '404 Not Found' }))
+// Express 5 passes errors from async handlers to errorHandler by itself
+app.use((req, res) => res.status(404).json({ message: '404 Not Found' }))
 
 app.use(errorHandler)
 
-connectDB(() => {
-  const message = `Server running on port ${PORT}`
-  app.listen(PORT, () => console.log(message))
-})
+if (require.main === module) {
+  if (!process.env.JWT_SECRET) {
+    console.error('JWT_SECRET is not set. Copy .env.example to .env first.')
+    process.exit(1)
+  }
+  connectDB(() => {
+    app.listen(PORT, () => console.log(`Server running on port ${PORT}`))
+  })
+}
+
+module.exports = app

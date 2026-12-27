@@ -1,138 +1,94 @@
 # eshop.backend-nodejs
 
-A backend restapi created by Node.js + Express
+REST API for the eShop demo, built with Node.js, Express 5 and MongoDB (Mongoose).
 
-+ Mongo DB
+It serves two frontends that share the same API:
+[eshop.frontend-react](https://github.com/ianSuCode/eshop.frontend-react) and
+[eshop.frontend-vue3](https://github.com/ianSuCode/eshop.frontend-vue3).
+A .NET version of the same API is in [eshop.backend-netcore](https://github.com/ianSuCode/eshop.backend-netcore).
 
-+ JWT
+## Quick start (everything in Docker)
 
-+ Roles and Permissions (Only users with the "Admin" role can use the admin function.)
+Requires Docker. From this folder:
 
-+ Middleware:
-
-  + Global Error Handling: Captures Express errors and handles them.
-
-  + Authorization Token Parsing: Reads and validates authorization tokens, extracting user information for HTTP responses.
-
-  + User Role Retrieval: Extracts user role information from HTTP responses.
-
-+ Model:
-
-  + ID Transformation: Converts "_id" fields to "id".
-
-  + Data Relationships: Establishes data relationships between different entities.
-
-+ Seed Data
-Provides mock data for easier testing.
-	```
-	npm run seed-data
-	```
-+ Logger: Implemented with 3 levels - <font color=green>*info*</font>, <font color=orange>*warn*</font>, and <font color=red>*error*</font>.
-
-## Docker Compose Setup
-
-This project is designed to work with Docker Compose, integrating three main services:
-
-+ `web`: Frontend service (eshop.frontend-react)
-  - Runs on port 5173
-  - Configured with hot-reload for development
-  - Depends on the API service
-
-+ `api`: Backend service (this repository)
-  - Runs on port 8000
-  - Automatically runs seed data on startup
-  - Depends on the MongoDB service
-  - Configured with hot-reload for development
-
-+ `db`: MongoDB service
-  - Runs on port 27017
-  - Persistent volume storage
-
-### Docker Compose Configuration
-
-Place this `compose.yaml` file in the parent directory of both repositories:
-
-```yaml
-version: '3.8'
-
-services:
-  web:
-    depends_on:
-      - api
-    build: ./eshop.frontend-react
-    ports:
-      - 5173:5173
-    environment:
-      - VITE_API_URL=http://localhost:8000
-    command: npm run dev -- --host
-    develop:
-      watch:
-        - path: ./eshop.frontend-react/package.json
-          action: rebuild
-        - path: ./eshop.frontend-react/package-lock.json
-          action: rebuild
-        - path: ./eshop.frontend-react
-          target: /app
-          action: sync
-
-  api:
-    depends_on:
-      - db 
-    build: ./eshop.backend-nodejs
-    ports:
-      - 8000:8000
-    environment:
-      - PORT=8000
-      - DATABASE_URI=mongodb://db:27017/eshop
-      - JWT_SECRET=your-secret-key
-      - NODE_ENV=development
-    command: sh -c "npm run seed-data && npm start"
-    develop:
-      watch:
-        - path: ./eshop.backend-nodejs/package.json
-          action: rebuild
-        - path: ./eshop.backend-nodejs/package-lock.json
-          action: rebuild
-        - path: ./eshop.backend-nodejs
-          target: /app
-          action: sync
-
-  db:
-    image: mongo:latest
-    ports:
-      - 27017:27017
-    volumes:
-      - eshop:/data/db
-
-volumes:
-  eshop: {}
-```
-
-To start all services:
 ```bash
-docker compose up
+docker compose up --build
 ```
 
-## Repository Structure
+| Service | URL |
+| --- | --- |
+| React frontend | http://localhost:5173 |
+| Vue 3 frontend | http://localhost:5174 |
+| API | http://localhost:8000/api/hello |
 
-To use this project with Docker Compose, ensure the following directory structure:
+Sign in as **iansucode@mail.com** / **0000** (admin). New sign-ups have to be activated by the admin first.
+
+Sample data is loaded on the first start only, so orders and users survive a restart.
+To start over: `docker compose down -v`.
+
+## Run the API without Docker
+
+Requires Node.js 20+ and a MongoDB you can reach.
+
+```bash
+npm install
+cp .env.example .env      # then edit DATABASE_URI and JWT_SECRET
+npm run seed-data         # resets the database to the sample data
+npm run dev               # restarts on file changes
+```
+
+## Features
+
+- **JWT authentication** with a 10-minute access token.
+- **Roles**: only users with the `Admin` role can use `/api/admin/*`.
+- **Sign-up with approval**: new users are inactive until an admin activates them.
+- **Cart and batch ordering**: turn selected cart items into orders in one request.
+- **Admin dashboard API**: list and activate users, list orders grouped by user, change order state (`new`, `processing`, `shipping`, `done`, `cancel`).
+- **Global error handling**: Express 5 sends errors from async handlers to one error handler; malformed ids return 400.
+- **Id transform**: Mongoose documents are returned with `id` instead of `_id`.
+- **File logger** with `info`, `warn` and `error` levels in `logs/`.
+
+## API
+
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| POST | `/api/auth/login` | | Returns `accessToken` and `userInfo` |
+| GET | `/api/auth/user-info/:jwt` | | User info for a token |
+| POST | `/api/user` | | Sign up (`email`, `password`) |
+| GET | `/api/category` | | All categories |
+| GET | `/api/product?categoryId=` | | Products, optionally by category |
+| GET | `/api/product/:id` | | One product |
+| GET / POST | `/api/cart` | User | Cart items / add or update (`productId`, `count`) |
+| DELETE | `/api/cart/remove/:productId` | User | Remove one item |
+| DELETE | `/api/cart/clear` | User | Empty the cart |
+| GET / POST | `/api/order` | User | My orders / order cart items (body: array of product ids) |
+| GET | `/api/admin/user` | Admin | All users with their orders |
+| PATCH | `/api/admin/user/active` | Admin | `{ id, active }` |
+| DELETE | `/api/admin/user/:id` | Admin | Delete a user, their cart and orders |
+| GET | `/api/admin/order` | Admin | All orders grouped by user |
+| PATCH | `/api/admin/order/change-state` | Admin | `{ id, state }` |
+| DELETE | `/api/admin/order/:id` | Admin | Delete an order |
+
+## Tests
+
+The integration test runs the whole shop flow against a real MongoDB.
+It **wipes** the database in `DATABASE_URI`, so point it at a test database:
+
+```bash
+docker run -d -p 27017:27017 mongo:8
+DATABASE_URI=mongodb://localhost:27017/eshop-test npm test
+```
+
+## Project structure
 
 ```
-parent-directory/
-├── compose.yaml
-├── eshop.backend-nodejs/    (this repository)
-└── eshop.frontend-react/    (frontend repository)
+server.js            Express app and routes
+config/connectDB.js  MongoDB connection
+controllers/         Route handlers
+middleware/          JWT check, admin-only check, error handler
+models/              Mongoose models
+routes/              Express routers
+seed-data/           Sample categories and products, seed script
+utils/               Logger, id transform plugin
+test/                Integration test (node:test)
 ```
-
-## Frontend Integration
-
-This backend is designed to work with [eshop.frontend-react](https://github.com/your-username/eshop.frontend-react) repository. The frontend is a React application built with:
-
-- Vite as the build tool
-- React context for state management
-- Protected routes for authentication
-- Admin and user role separation
-
-The frontend communicates with this backend through RESTful APIs, with the base URL configured through the environment variable `VITE_API_URL`.
-
-

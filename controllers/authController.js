@@ -36,17 +36,19 @@ const login = async (req, res) => {
   }
 }
 
-const getUserInfo = (req, res) => {
-  jwt.verify(req.params.jwt, process.env.JWT_SECRET, async (err, decoded) => {
-    if (err) return res.status(401).json({ message: err.message })
-    const { id, email } = decoded.UserInfo
-    const foundUser = await User.findOne({ _id: id, email }).exec()
+const getUserInfo = async (req, res) => {
+  let decoded
+  try {
+    decoded = jwt.verify(req.params.jwt, process.env.JWT_SECRET)
+  } catch (err) {
+    return res.status(401).json({ message: err.message })
+  }
+  const { id, email } = decoded.UserInfo
+  const foundUser = await User.findOne({ _id: id, email }).exec()
 
-    if (!foundUser) return res.status(401).json({ message: 'Unauthorized' })
+  if (!foundUser) return res.status(401).json({ message: 'Unauthorized' })
 
-    const userInfo = createUserInfo(foundUser)
-    res.json(userInfo)
-  })
+  res.json(createUserInfo(foundUser))
 }
 
 module.exports = {

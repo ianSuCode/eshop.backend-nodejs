@@ -1,0 +1,55 @@
+# Runs the whole eShop: MongoDB, this API, and both frontends.
+#   docker compose up --build
+# Then open http://localhost:5173 (React) or http://localhost:5174 (Vue 3).
+# Sign in as iansucode@mail.com / 0000 (admin).
+#
+# The frontends are built straight from their GitHub repositories,
+# so only this repository needs to be cloned.
+
+services:
+  db:
+    image: mongo:8
+    volumes:
+      - eshop-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping')"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - 8000:8000
+    environment:
+      - PORT=8000
+      - DATABASE_URI=mongodb://db:27017/eshop
+      - JWT_SECRET=${JWT_SECRET:-local-dev-secret-change-me}
+    # Seeds sample data on the first start only
+    command: sh -c "node seed-data/run.js --if-empty && node server.js"
+
+  web-react:
+    build:
+      context: https://github.com/ianSuCode/eshop.frontend-react.git#main
+      args:
+        VITE_API_URL: http://localhost:8000
+    depends_on:
+      - api
+    ports:
+      - 5173:80
+
+  web-vue:
+    build:
+      context: https://github.com/ianSuCode/eshop.frontend-vue3.git#main
+      args:
+        VITE_API_URL: http://localhost:8000
+    depends_on:
+      - api
+    ports:
+      - 5174:80
+
+volumes:
+  eshop-data: {}

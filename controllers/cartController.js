@@ -10,6 +10,9 @@ const getItems = async (req, res) => {
 
 const createOrUpdateItem = async (req, res) => {
   const { productId, count } = req.body
+  if (!Number.isInteger(count) || count < 1) {
+    return res.status(400).json({ message: 'count must be a positive whole number' })
+  }
   const product = await Product.findById(productId)
   if (product) {
     await CartItem.findOneAndUpdate(
