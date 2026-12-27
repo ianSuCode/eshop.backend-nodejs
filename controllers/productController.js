@@ -1,7 +1,10 @@
 const Product = require('../models/Product')
 
 const getProducts = async (req, res) => {
-  const products = await Product.find(req.query)
+  // Only allow filtering by category; never pass the raw query string to MongoDB
+  const filter = {}
+  if (typeof req.query.categoryId === 'string') filter.categoryId = req.query.categoryId
+  const products = await Product.find(filter)
 
   if (!products?.length) {
     return res.status(400).json({ message: 'No products found' })

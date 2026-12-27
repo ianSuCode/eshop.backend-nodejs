@@ -42,7 +42,7 @@ const createNewUser = async (req, res) => {
   const { email, password } = req.body // app.use(express.json())
 
   if (!email || !password) {
-    return res.status(400).json({ message: 'email and passowrd are required' })
+    return res.status(400).json({ message: 'email and password are required' })
   }
 
   const duplicate = await User.findOne({ email }).lean().exec()
@@ -60,7 +60,7 @@ const createNewUser = async (req, res) => {
   if (user) {
     res.status(201).json({ status: 'success' })
   } else {
-    res.status(400).json({ message: 'Invalid user data recevied' })
+    res.status(400).json({ message: 'Invalid user data received' })
   }
 }
 
@@ -73,7 +73,7 @@ const deleteUser = async (req, res) => {
   const user = await User.findById(id).exec()
 
   if (!user) {
-    return res.status(400).json({ messaage: 'User not found' })
+    return res.status(400).json({ message: 'User not found' })
   }
 
   // clear carts and orders
@@ -87,14 +87,14 @@ const deleteUser = async (req, res) => {
 
 const updateUserActive = async (req, res) => {
   const { id, active } = req.body
-  if (!id) {
-    return res.status(400).json({ message: 'User ID Required' })
+  if (!id || typeof active !== 'boolean') {
+    return res.status(400).json({ message: 'User ID and active (true/false) are required' })
   }
 
   const user = await User.findById(id).exec()
 
   if (!user) {
-    return res.status(400).json({ messaage: 'User not found' })
+    return res.status(400).json({ message: 'User not found' })
   }
 
   user.active = active
